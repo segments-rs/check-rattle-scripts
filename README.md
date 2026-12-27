@@ -94,3 +94,12 @@ hash comes from the same cache: it catches a build damaged there. To build every
 ## Outputs
 
 `checked` counts the scripts, and `failed` lists those that failed, one to a line.
+
+## License and help
+
+The [PolyForm Small Business License 1.0.0](LICENSE): free for small companies as it defines them. A larger company needs a
+commercial license, from [license@andrii.net](mailto:license@andrii.net). This is source-available, not open source.
+
+- A bug: open an issue here. [Getting help](https://github.com/segments-rs/.github/blob/main/SUPPORT.md) has the rest.
+- A security problem: report it privately, as the
+  [security policy](https://github.com/segments-rs/.github/blob/main/SECURITY.md) says.
