@@ -1,0 +1,128 @@
+# SPDX-FileCopyrightText: 2026 Andrii Co.
+# SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+name: Check Rattle scripts
+description: Check and build every rattle-script file with its locked segments, and if asked, its signature and proofs.
+author: Andrii Co.
+branding:
+  icon: file-text
+  color: orange
+
+inputs:
+  files:
+    description: "The scripts, as git pathspecs separated by spaces, such as `tools/*.rt :!tools/old`. The default is every tracked file with rattle-script in its #! line or a rattle-script header."
+    default: ""
+  proved:
+    description: "Prove every script, whatever its header says. Needs setup-rattle with profile: proofs."
+    default: "false"
+  require-signature:
+    description: Refuse a script that isn't signed by a trusted key.
+    default: "false"
+  paranoid:
+    description: "Hash each cached build again, and build it afresh if it isn't what was built. That catches a build damaged in the cache, not one changed by whoever can write to it: for that, set cache: false."
+    default: "false"
+  trust-keys:
+    description: "Fingerprints of the keys whose signatures to trust, besides segments.rs's own, one per line, or any: every key that the sources below other than key-servers give. Empty: the keys of key-files and key-text, as the sources on the network need fingerprints or any."
+    default: ""
+  key-files:
+    description: Key files in the repository, one per line, binary or ASCII-armored. NIST P-384 OpenPGP keys with a signing subkey, as rattle-script wants them.
+    default: ""
+  key-text:
+    description: ASCII-armored public keys, such as a repository variable's value.
+    default: ""
+  key-urls:
+    description: https:// addresses of key files, one per line.
+    default: ""
+  key-emails:
+    description: Email addresses, one per line, looked up in their domain's Web Key Directory.
+    default: ""
+  key-github-users:
+    description: GitHub accounts, one per line, whose registered GPG keys to take.
+    default: ""
+  key-dns:
+    description: Email addresses, one per line, looked up as OPENPGPKEY records (RFC 7929) that a resolver validated with DNSSEC.
+    default: ""
+  key-servers:
+    description: https:// keyservers, one per line, asked for the fingerprints in trust-keys, which they need. Such as https://keys.openpgp.org.
+    default: ""
+  trust:
+    description: The earlier name of key-files, its names separated by spaces or lines.
+    default: ""
+  cache:
+    description: Keep the builds, the segments and the keys from keyservers in GitHub's cache, so that a script that didn't change isn't built again.
+    default: "true"
+
+outputs:
+  checked:
+    description: How many scripts were checked.
+    value: ${{ steps.check.outputs.checked }}
+  failed:
+    description: The scripts that failed, one to a line.
+    value: ${{ steps.check.outputs.failed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find the scripts
+      id: plan
+      shell: bash
+      env:
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_PROVED: ${{ inputs.proved }}
+        INPUT_REQUIRE_SIGNATURE: ${{ inputs.require-signature }}
+        INPUT_PARANOID: ${{ inputs.paranoid }}
+        INPUT_TRUST_KEYS: ${{ inputs.trust-keys }}
+        INPUT_KEY_SERVERS: ${{ inputs.key-servers }}
+        INPUT_CACHE: ${{ inputs.cache }}
+      run: bash "$GITHUB_ACTION_PATH/check.sh" plan
+
+    # A key from a keyserver is asked for once, then kept here; it is checked against its fingerprint on every use.
+    - name: Look for keys from keyservers in the cache
+      id: restore-keys
+      if: ${{ steps.plan.outputs.keys_key != '' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.plan.outputs.keys_path }}
+        key: ${{ steps.plan.outputs.keys_key }}
+
+    - name: Look for earlier builds in the cache
+      id: restore
+      if: ${{ inputs.cache == 'true' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.plan.outputs.paths }}
+        key: ${{ steps.plan.outputs.key }}
+        restore-keys: ${{ steps.plan.outputs.prefix }}
+
+    - name: Check the scripts
+      id: check
+      shell: bash
+      env:
+        INPUT_PROVED: ${{ inputs.proved }}
+        INPUT_REQUIRE_SIGNATURE: ${{ inputs.require-signature }}
+        INPUT_PARANOID: ${{ inputs.paranoid }}
+        INPUT_TRUST: ${{ inputs.trust }}
+        INPUT_TRUST_KEYS: ${{ inputs.trust-keys }}
+        INPUT_KEY_FILES: ${{ inputs.key-files }}
+        INPUT_KEY_TEXT: ${{ inputs.key-text }}
+        INPUT_KEY_URLS: ${{ inputs.key-urls }}
+        INPUT_KEY_EMAILS: ${{ inputs.key-emails }}
+        INPUT_KEY_GITHUB_USERS: ${{ inputs.key-github-users }}
+        INPUT_KEY_DNS: ${{ inputs.key-dns }}
+        INPUT_KEY_SERVERS: ${{ inputs.key-servers }}
+        INPUT_CACHE: ${{ inputs.cache }}
+        RATTLE_SCRIPTS: ${{ steps.plan.outputs.list }}
+      run: bash "$GITHUB_ACTION_PATH/check.sh" check
+
+    - name: Keep the builds
+      if: ${{ always() && inputs.cache == 'true' && steps.check.outputs.ran == 'true' && steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.plan.outputs.paths }}
+        key: ${{ steps.plan.outputs.key }}
+
+    - name: Keep the keys from keyservers
+      if: ${{ always() && steps.check.outputs.keys_new == 'true' && steps.restore-keys.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.plan.outputs.keys_path }}
+        key: ${{ steps.plan.outputs.keys_key }}

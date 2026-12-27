@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Andrii Co.
+# SPDX-License-Identifier: PolyForm-Small-Business-1.0.0
+#
+# This action on GitHub's own runners, on the script in tests/.
+name: test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: segments-rs/setup-rattle@v1
+        with:
+          profile: script
+      - id: check
+        uses: ./
+      - run: test "${{ steps.check.outputs.checked }}" = 1
